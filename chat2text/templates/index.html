@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>聊天截图转文字</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Microsoft YaHei", sans-serif;
+      background: #f0f2f5;
+      min-height: 100vh;
+      display: flex; flex-direction: column; align-items: center;
+      padding: 32px 16px 64px;
+    }
+
+    h1 { font-size: 1.5rem; font-weight: 700; color: #1a1a2e; margin-bottom: 6px; }
+    .subtitle { font-size: 0.85rem; color: #888; margin-bottom: 28px; }
+
+    .card {
+      background: #fff; border-radius: 16px;
+      box-shadow: 0 2px 12px rgba(0,0,0,.08);
+      padding: 24px; width: 100%; max-width: 700px; margin-bottom: 18px;
+    }
+
+    /* ── 上传区域 ── */
+    #drop-zone {
+      border: 2px dashed #c8d0dc; border-radius: 12px;
+      padding: 36px 24px; text-align: center; cursor: pointer;
+      transition: border-color .2s, background .2s; position: relative;
+    }
+    #drop-zone:hover, #drop-zone.drag-over { border-color: #4f8ef7; background: #f0f5ff; }
+    #drop-zone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+    .upload-icon { font-size: 2.2rem; margin-bottom: 8px; }
+    .upload-hint { color: #555; font-size: 0.95rem; }
+    .upload-hint span { color: #4f8ef7; font-weight: 600; }
+    .upload-sub { color: #aaa; font-size: 0.78rem; margin-top: 5px; }
+
+    /* ── 文件列表 ── */
+    #file-list { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; }
+    .fl-item {
+      display: flex; align-items: center; gap: 8px;
+      background: #f8f9fa; border-radius: 8px; padding: 7px 10px;
+      font-size: 0.82rem;
+    }
+    .fl-item .fl-name { flex: 1; color: #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .fl-item .fl-size { color: #aaa; white-space: nowrap; }
+    .fl-remove {
+      background: none; border: none; color: #ccc; cursor: pointer;
+      font-size: 1rem; line-height: 1; padding: 0 2px;
+    }
+    .fl-remove:hover { color: #e74c3c; }
+
+    /* ── 按钮 ── */
+    #convert-btn {
+      display: block; width: 100%; margin-top: 16px; padding: 13px;
+      background: #4f8ef7; color: #fff; font-size: 1rem; font-weight: 600;
+      border: none; border-radius: 10px; cursor: pointer;
+      transition: background .2s, opacity .2s;
+    }
+    #convert-btn:hover:not(:disabled) { background: #3a7de0; }
+    #convert-btn:disabled { opacity: .5; cursor: not-allowed; }
+
+    /* ── 进度队列 ── */
+    #progress-wrap { display: none; }
+    .section-title { font-size: 0.85rem; font-weight: 600; color: #555; margin-bottom: 10px; }
+
+    #image-queue { display: flex; flex-direction: column; gap: 7px; margin-bottom: 16px; }
+    .qi {
+      display: flex; align-items: center; gap: 10px;
+      border-radius: 9px; padding: 9px 12px;
+      background: #f8f9fa; transition: background .2s;
+    }
+    .qi.qi-detecting  { background: #eff5ff; }
+    .qi.qi-processing { background: #eff5ff; }
+    .qi.qi-done       { background: #edfaf0; }
+    .qi.qi-error      { background: #fff0f0; }
+
+    .qi-icon { font-size: 1.1rem; width: 24px; text-align: center; flex-shrink: 0; }
+    .qi-body { flex: 1; min-width: 0; }
+    .qi-name { font-size: 0.83rem; font-weight: 600; color: #333;
+               white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .qi-status { font-size: 0.72rem; color: #888; margin-top: 2px; }
+    .qi-counter { font-size: 0.72rem; color: #aaa; white-space: nowrap; }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinning { display: inline-block; animation: spin .7s linear infinite; }
+
+    /* 总进度条 */
+    .prog-row { display: flex; justify-content: space-between;
+                font-size: 0.8rem; color: #666; margin-bottom: 6px; }
+    .prog-bar-bg { background: #e8ecf0; border-radius: 99px; height: 7px; overflow: hidden; }
+    .prog-bar-fill {
+      height: 100%; background: #4f8ef7; border-radius: 99px;
+      transition: width .3s ease; width: 0%;
+    }
+
+    /* ── 结果 ── */
+    #result-wrap { display: none; }
+    .result-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 14px;
+    }
+    .result-title { font-size: 0.95rem; font-weight: 600; color: #333; }
+    .result-meta  { font-size: 0.75rem; color: #aaa; }
+    #copy-btn {
+      padding: 6px 14px; border: 1.5px solid #4f8ef7; color: #4f8ef7;
+      background: transparent; border-radius: 7px; font-size: 0.82rem;
+      cursor: pointer; transition: background .15s, color .15s;
+    }
+    #copy-btn:hover { background: #4f8ef7; color: #fff; }
+
+    #chat-output {
+      max-height: 560px; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 9px;
+      padding: 2px; scroll-behavior: smooth;
+    }
+    .msg-row { display: flex; flex-direction: column; max-width: 80%; }
+    .msg-row.me    { align-self: flex-end;   align-items: flex-end; }
+    .msg-row.other { align-self: flex-start; align-items: flex-start; }
+    .msg-label { font-size: 0.68rem; color: #bbb; margin-bottom: 3px; padding: 0 3px; }
+    .msg-bubble {
+      padding: 8px 12px; border-radius: 14px;
+      font-size: 0.91rem; line-height: 1.55;
+      word-break: break-word; white-space: pre-wrap;
+    }
+    .msg-row.me    .msg-bubble { background: #4f8ef7; color: #fff; border-bottom-right-radius: 3px; }
+    .msg-row.other .msg-bubble { background: #f0f2f5; color: #222; border-bottom-left-radius: 3px; }
+    .msg-bubble.ph { font-style: italic; opacity: .7; }
+
+    /* 图片分隔线 */
+    .img-divider {
+      align-self: center; display: flex; align-items: center; gap: 8px;
+      width: 90%; margin: 4px 0;
+    }
+    .img-divider hr { flex: 1; border: none; border-top: 1px dashed #ddd; }
+    .img-divider span { font-size: 0.7rem; color: #bbb; white-space: nowrap; }
+
+    /* ── 调试面板 ── */
+    #debug-toggle-row {
+      display: flex; justify-content: flex-end;
+      width: 100%; max-width: 700px; margin-bottom: 8px;
+    }
+    #debug-toggle {
+      background: none; border: 1px solid #ddd; color: #aaa;
+      font-size: 0.75rem; padding: 4px 10px; border-radius: 6px;
+      cursor: pointer; transition: color .15s, border-color .15s;
+    }
+    #debug-toggle:hover { color: #555; border-color: #aaa; }
+
+    #debug-panel {
+      display: none; background: #1e1e2e; color: #a9b7c6;
+      border-radius: 12px; padding: 14px 16px;
+      width: 100%; max-width: 700px; margin-bottom: 18px;
+      font-family: "Consolas", "Fira Code", monospace; font-size: 0.75rem;
+      max-height: 280px; overflow-y: auto;
+    }
+    #debug-panel.visible { display: block; }
+    .dlog { margin-bottom: 3px; line-height: 1.5; }
+    .dlog.type-error   { color: #f38ba8; }
+    .dlog.type-detect  { color: #89dceb; }
+    .dlog.type-msg     { color: #a6e3a1; }
+    .dlog.type-info    { color: #cdd6f4; }
+
+    /* scrollbar */
+    #chat-output::-webkit-scrollbar, #debug-panel::-webkit-scrollbar { width: 4px; }
+    #chat-output::-webkit-scrollbar-thumb, #debug-panel::-webkit-scrollbar-thumb
+      { background: #ddd; border-radius: 99px; }
+    #debug-panel::-webkit-scrollbar-thumb { background: #44475a; }
+
+    .error-banner {
+      background: #fff0f0; border: 1px solid #ffc0c0;
+      border-radius: 8px; padding: 9px 13px; color: #c0392b;
+      font-size: 0.83rem; margin-top: 12px;
+    }
+  </style>
+</head>
+<body>
+
+<h1>聊天截图 → 文字</h1>
+<p class="subtitle">支持多张长截图批量上传，AI 自动识别聊天区域并转录</p>
+
+<!-- 上传卡片 -->
+<div class="card">
+  <div id="drop-zone">
+    <input type="file" id="file-input" accept="image/*" multiple/>
+    <div class="upload-icon">🖼️</div>
+    <p class="upload-hint">拖拽截图到此处，或<span>点击选择文件</span></p>
+    <p class="upload-sub">支持多张图片，按上传顺序合并对话</p>
+  </div>
+  <div id="file-list"></div>
+  <button id="convert-btn" disabled>请先选择图片</button>
+</div>
+
+<!-- 调试开关 -->
+<div id="debug-toggle-row">
+  <button id="debug-toggle">显示调试日志</button>
+</div>
+<div id="debug-panel"></div>
+
+<!-- 进度卡片 -->
+<div class="card" id="progress-wrap">
+  <p class="section-title">转换进度</p>
+  <div id="image-queue"></div>
+  <div class="prog-row">
+    <span id="prog-text">等待中…</span>
+    <span id="prog-pct">0%</span>
+  </div>
+  <div class="prog-bar-bg"><div class="prog-bar-fill" id="prog-fill"></div></div>
+</div>
+
+<!-- 结果卡片 -->
+<div class="card" id="result-wrap">
+  <div class="result-header">
+    <span class="result-title">转换结果</span>
+    <div style="display:flex;gap:8px;align-items:center">
+      <span class="result-meta" id="result-meta"></span>
+      <button id="copy-btn">复制全文</button>
+    </div>
+  </div>
+  <div id="chat-output"></div>
+</div>
+
+<script>
+// ─── 状态 ────────────────────────────────────────────────────────────────────
+let selectedFiles = [];  // File 对象数组
+let allPlainLines = [];
+let totalImages   = 0;
+let debugVisible  = false;
+
+// ─── DOM 引用 ─────────────────────────────────────────────────────────────────
+const dropZone    = document.getElementById('drop-zone');
+const fileInput   = document.getElementById('file-input');
+const fileList    = document.getElementById('file-list');
+const convertBtn  = document.getElementById('convert-btn');
+const progressWrap= document.getElementById('progress-wrap');
+const imageQueue  = document.getElementById('image-queue');
+const progText    = document.getElementById('prog-text');
+const progPct     = document.getElementById('prog-pct');
+const progFill    = document.getElementById('prog-fill');
+const resultWrap  = document.getElementById('result-wrap');
+const chatOutput  = document.getElementById('chat-output');
+const resultMeta  = document.getElementById('result-meta');
+const copyBtn     = document.getElementById('copy-btn');
+const debugPanel  = document.getElementById('debug-panel');
+const debugToggle = document.getElementById('debug-toggle');
+
+// ─── 调试日志 ─────────────────────────────────────────────────────────────────
+function dbg(msg, cls = 'type-info') {
+  const ts = new Date().toTimeString().slice(0, 8);
+  const line = document.createElement('div');
+  line.className = `dlog ${cls}`;
+  line.textContent = `[${ts}] ${msg}`;
+  debugPanel.appendChild(line);
+  debugPanel.scrollTop = debugPanel.scrollHeight;
+}
+
+debugToggle.addEventListener('click', () => {
+  debugVisible = !debugVisible;
+  debugPanel.classList.toggle('visible', debugVisible);
+  debugToggle.textContent = debugVisible ? '隐藏调试日志' : '显示调试日志';
+});
+
+// ─── 文件选择 ─────────────────────────────────────────────────────────────────
+fileInput.addEventListener('change', e => addFiles(Array.from(e.target.files)));
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault(); dropZone.classList.remove('drag-over');
+  addFiles(Array.from(e.dataTransfer.files).filter(f => f.type.startsWith('image/')));
+});
+
+function addFiles(newFiles) {
+  newFiles.forEach(f => {
+    if (!selectedFiles.find(x => x.name === f.name && x.size === f.size))
+      selectedFiles.push(f);
+  });
+  renderFileList();
+  fileInput.value = '';
+}
+
+function removeFile(idx) {
+  selectedFiles.splice(idx, 1);
+  renderFileList();
+}
+
+function renderFileList() {
+  fileList.innerHTML = '';
+  selectedFiles.forEach((f, i) => {
+    const item = document.createElement('div');
+    item.className = 'fl-item';
+    item.innerHTML = `
+      <span style="font-size:1rem">🖼️</span>
+      <span class="fl-name">${escHtml(f.name)}</span>
+      <span class="fl-size">${(f.size/1024).toFixed(0)} KB</span>
+      <button class="fl-remove" title="移除">✕</button>`;
+    item.querySelector('.fl-remove').addEventListener('click', () => removeFile(i));
+    fileList.appendChild(item);
+  });
+  convertBtn.disabled = selectedFiles.length === 0;
+  convertBtn.textContent = selectedFiles.length > 0
+    ? `开始转换（${selectedFiles.length} 张图片）` : '请先选择图片';
+}
+
+// ─── 转换 ─────────────────────────────────────────────────────────────────────
+convertBtn.addEventListener('click', startConversion);
+
+async function startConversion() {
+  if (selectedFiles.length === 0) return;
+
+  // 重置 UI
+  convertBtn.disabled = true;
+  convertBtn.textContent = '转换中…';
+  progressWrap.style.display = 'block';
+  resultWrap.style.display   = 'block';
+  chatOutput.innerHTML = '';
+  imageQueue.innerHTML = '';
+  allPlainLines = [];
+  resultMeta.textContent = '';
+  document.querySelectorAll('.error-banner').forEach(e => e.remove());
+  debugPanel.innerHTML = '';
+  setProgress(0, 0);
+  dbg(`开始转换 ${selectedFiles.length} 张图片`);
+
+  const formData = new FormData();
+  selectedFiles.forEach(f => formData.append('images', f));
+
+  let response;
+  try {
+    response = await fetch('/convert', { method: 'POST', body: formData });
+  } catch (err) {
+    dbg('网络请求失败: ' + err.message, 'type-error');
+    showError('网络请求失败：' + err.message);
+    resetBtn(); return;
+  }
+  if (!response.ok) {
+    const errText = await response.text();
+    dbg(`服务器错误 ${response.status}: ${errText}`, 'type-error');
+    showError(`服务器错误 ${response.status}`);
+    resetBtn(); return;
+  }
+
+  // 读取 SSE 流
+  const reader  = response.body.getReader();
+  const decoder = new TextDecoder();
+  let   buffer  = '';
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const parts = buffer.split('\n\n');
+      buffer = parts.pop();
+      for (const part of parts) {
+        const line = part.trim();
+        if (!line.startsWith('data: ')) continue;
+        try {
+          handleEvent(JSON.parse(line.slice(6)));
+        } catch (e) {
+          dbg('SSE 解析失败: ' + line, 'type-error');
+        }
+      }
+    }
+  } catch (err) {
+    dbg('流读取中断: ' + err.message, 'type-error');
+    showError('连接中断：' + err.message);
+    resetBtn();
+  }
+}
+
+// ─── 事件处理 ─────────────────────────────────────────────────────────────────
+function handleEvent(evt) {
+  dbg(JSON.stringify(evt), evtClass(evt.type));
+
+  switch (evt.type) {
+    case 'batch_start':
+      totalImages = evt.total_images;
+      // 预建队列项
+      selectedFiles.forEach((f, i) => buildQueueItem(i, f.name));
+      break;
+
+    case 'image_start':
+      setQueueState(evt.image_index, 'qi-detecting', '🔍', '检测聊天区域…', '');
+      updateOverallProgress(evt.image_index, 0, 1);
+      break;
+
+    case 'detected':
+      if (evt.crop) {
+        const c = evt.crop;
+        setQueueStatus(evt.image_index,
+          `区域: 上${pct(c.top)} 下${pct(c.bottom)} 左${pct(c.left)} 右${pct(c.right)}`);
+      } else {
+        setQueueStatus(evt.image_index, '检测失败，使用全图');
+      }
+      break;
+
+    case 'start':
+      setQueueState(evt.image_index, 'qi-processing', '<span class="spinning">⟳</span>',
+        `处理第 0 / ${evt.total_slices} 片`, `0/${evt.total_slices}`);
+      break;
+
+    case 'progress':
+      setQueueState(evt.image_index, 'qi-processing', '<span class="spinning">⟳</span>',
+        `处理第 ${evt.current} / ${evt.total} 片`, `${evt.current}/${evt.total}`);
+      updateOverallProgress(evt.image_index, evt.current, evt.total);
+      // 若是第 2 张以后，插入分隔线
+      if (evt.image_index > 0 && evt.current === 1) {
+        appendDivider(evt.image_index, selectedFiles[evt.image_index]?.name || `图片 ${evt.image_index+1}`);
+      }
+      break;
+
+    case 'messages':
+      for (const msg of evt.messages) appendMessage(msg);
+      break;
+
+    case 'image_done':
+      setQueueState(evt.image_index, 'qi-done', '✅', '已完成', '');
+      break;
+
+    case 'slice_error':
+      showError(`图片 ${evt.image_index+1} 第 ${evt.slice} 片失败：${evt.message}`);
+      break;
+
+    case 'image_error':
+      setQueueState(evt.image_index, 'qi-error', '❌', '处理失败: ' + evt.message, '');
+      break;
+
+    case 'done':
+      setProgress(1, 1);
+      progText.textContent = '全部完成';
+      resultMeta.textContent = `共 ${evt.total_messages} 条消息`;
+      convertBtn.disabled = false;
+      convertBtn.textContent = '重新转换';
+      break;
+
+    case 'error':
+      showError(evt.message);
+      resetBtn();
+      break;
+  }
+}
+
+function evtClass(type) {
+  if (['error','image_error','slice_error'].includes(type)) return 'type-error';
+  if (['detected','detecting'].includes(type))              return 'type-detect';
+  if (type === 'messages')                                   return 'type-msg';
+  return 'type-info';
+}
+
+// ─── 队列 UI ─────────────────────────────────────────────────────────────────
+function buildQueueItem(idx, filename) {
+  const el = document.createElement('div');
+  el.className = 'qi';
+  el.id = `qi-${idx}`;
+  el.innerHTML = `
+    <span class="qi-icon">⏳</span>
+    <div class="qi-body">
+      <div class="qi-name">${escHtml(filename)}</div>
+      <div class="qi-status">等待中</div>
+    </div>
+    <span class="qi-counter"></span>`;
+  imageQueue.appendChild(el);
+}
+
+function setQueueState(idx, cls, icon, status, counter) {
+  const el = document.getElementById(`qi-${idx}`);
+  if (!el) return;
+  el.className = `qi ${cls}`;
+  el.querySelector('.qi-icon').innerHTML  = icon;
+  el.querySelector('.qi-status').textContent = status;
+  el.querySelector('.qi-counter').textContent = counter;
+}
+
+function setQueueStatus(idx, status) {
+  const el = document.getElementById(`qi-${idx}`);
+  if (el) el.querySelector('.qi-status').textContent = status;
+}
+
+// ─── 总进度 ──────────────────────────────────────────────────────────────────
+function updateOverallProgress(imgIdx, current, total) {
+  const done = imgIdx + (total > 0 ? current / total : 0);
+  setProgress(done, totalImages || 1);
+  progText.textContent = `处理第 ${imgIdx+1} / ${totalImages} 张…`;
+}
+
+function setProgress(done, total) {
+  const pct = total === 0 ? 0 : Math.round((done / total) * 100);
+  progFill.style.width = pct + '%';
+  progPct.textContent  = pct + '%';
+}
+
+// ─── 消息渲染 ─────────────────────────────────────────────────────────────────
+const PLACEHOLDERS = new Set(['[图片]','[表情包]','[红包]','[语音]','[视频]','[文件]','[卡片]']);
+
+function appendMessage(msg) {
+  const isMe = msg.role === '我';
+  const row = document.createElement('div');
+  row.className = 'msg-row ' + (isMe ? 'me' : 'other');
+
+  const label = document.createElement('div');
+  label.className = 'msg-label';
+  label.textContent = isMe ? '我' : '对方';
+
+  const bubble = document.createElement('div');
+  bubble.className = 'msg-bubble' + (PLACEHOLDERS.has(msg.content.trim()) ? ' ph' : '');
+  bubble.textContent = msg.content;
+
+  row.appendChild(label);
+  row.appendChild(bubble);
+  chatOutput.appendChild(row);
+  chatOutput.scrollTop = chatOutput.scrollHeight;
+
+  allPlainLines.push(`${msg.role}：${msg.content}`);
+}
+
+function appendDivider(imgIdx, filename) {
+  const d = document.createElement('div');
+  d.className = 'img-divider';
+  d.innerHTML = `<hr/><span>截图 ${imgIdx+1}：${escHtml(filename)}</span><hr/>`;
+  chatOutput.appendChild(d);
+}
+
+// ─── 复制 ────────────────────────────────────────────────────────────────────
+copyBtn.addEventListener('click', () => {
+  navigator.clipboard.writeText(allPlainLines.join('\n')).then(() => {
+    copyBtn.textContent = '已复制 ✓';
+    setTimeout(() => copyBtn.textContent = '复制全文', 1800);
+  });
+});
+
+// ─── 工具函数 ─────────────────────────────────────────────────────────────────
+function showError(msg) {
+  const el = document.createElement('div');
+  el.className = 'error-banner';
+  el.textContent = '⚠ ' + msg;
+  resultWrap.appendChild(el);
+}
+
+function resetBtn() {
+  convertBtn.disabled = false;
+  convertBtn.textContent = `重新转换（${selectedFiles.length} 张图片）`;
+}
+
+function pct(v) { return Math.round(v * 100) + '%'; }
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+</script>
+</body>
+</html>

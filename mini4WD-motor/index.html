@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>田宫四驱车马达性能交互图鉴</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: #f5f5f5;
+            color: #333;
+        }
+
+        .container {
+            display: flex;
+            height: 100vh;
+            background: white;
+        }
+
+        .sidebar {
+            width: 300px;
+            border-right: 1px solid #e0e0e0;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .sidebar-header {
+            padding: 16px;
+            border-bottom: 1px solid #e0e0e0;
+            background: #fafafa;
+        }
+
+        .sidebar-header h2 {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 12px;
+        }
+
+        .filter-group {
+            margin-bottom: 12px;
+        }
+
+        .filter-group label {
+            display: block;
+            font-size: 12px;
+            font-weight: 600;
+            color: #666;
+            margin-bottom: 6px;
+            text-transform: uppercase;
+        }
+
+        .filter-options {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .filter-btn {
+            padding: 6px 12px;
+            border: 1px solid #d0d0d0;
+            background: white;
+            border-radius: 4px;
+            font-size: 12px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .filter-btn:hover {
+            border-color: #999;
+            background: #f9f9f9;
+        }
+
+        .filter-btn.active {
+            background: #1890ff;
+            color: white;
+            border-color: #1890ff;
+        }
+
+        .motor-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 12px;
+        }
+
+        .motor-item {
+            padding: 10px;
+            margin-bottom: 8px;
+            border: 1px solid #e0e0e0;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 13px;
+        }
+
+        .motor-item:hover {
+            background: #f0f0f0;
+            border-color: #1890ff;
+        }
+
+        .motor-item.active {
+            background: #e6f7ff;
+            border-color: #1890ff;
+        }
+
+        .motor-item-name {
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+
+        .motor-item-info {
+            font-size: 12px;
+            color: #999;
+        }
+
+        .main-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .toolbar {
+            padding: 12px 16px;
+            border-bottom: 1px solid #e0e0e0;
+            background: #fafafa;
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+
+        .toolbar-btn {
+            padding: 8px 16px;
+            border: 1px solid #d0d0d0;
+            background: white;
+            border-radius: 4px;
+            font-size: 13px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .toolbar-btn:hover {
+            border-color: #1890ff;
+            color: #1890ff;
+        }
+
+        .toolbar-btn.active {
+            background: #1890ff;
+            color: white;
+            border-color: #1890ff;
+        }
+
+        .chart-container {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+            background: white;
+        }
+
+        #motorChart {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .tooltip-card {
+            position: fixed;
+            background: white;
+            border: 1px solid #d0d0d0;
+            border-radius: 6px;
+            padding: 12px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+            font-size: 12px;
+            max-width: 300px;
+            z-index: 1000;
+            display: none;
+            pointer-events: none;
+        }
+
+        .tooltip-card.visible {
+            display: block;
+        }
+
+        .tooltip-title {
+            font-weight: 600;
+            font-size: 14px;
+            margin-bottom: 8px;
+            color: #1890ff;
+        }
+
+        .tooltip-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 6px;
+            padding-bottom: 6px;
+            border-bottom: 1px solid #f0f0f0;
+        }
+
+        .tooltip-row:last-child {
+            border-bottom: none;
+            margin-bottom: 0;
+            padding-bottom: 0;
+        }
+
+        .tooltip-label {
+            color: #666;
+            font-weight: 500;
+        }
+
+        .tooltip-value {
+            color: #333;
+            font-weight: 600;
+        }
+
+        .tooltip-status {
+            display: inline-block;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-size: 11px;
+            font-weight: 600;
+            margin-top: 6px;
+        }
+
+        .tooltip-status.allowed {
+            background: #f6ffed;
+            color: #52c41a;
+            border: 1px solid #b7eb8f;
+        }
+
+        .tooltip-status.forbidden {
+            background: #fff1f0;
+            color: #ff4d4f;
+            border: 1px solid #ffccc7;
+        }
+
+        .tooltip-tags {
+            margin-top: 8px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+        }
+
+        .tooltip-tag {
+            display: inline-block;
+            padding: 2px 6px;
+            background: #f0f0f0;
+            border-radius: 3px;
+            font-size: 11px;
+            color: #666;
+        }
+
+        .color-indicator {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 2px;
+            margin-right: 6px;
+            vertical-align: middle;
+        }
+
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #ccc;
+            border-radius: 3px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #999;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <h2>筛选条件</h2>
+                <div class="filter-group">
+                    <label>分类</label>
+                    <div class="filter-options">
+                        <button class="filter-btn active" data-filter="category" data-value="all">全部</button>
+                        <button class="filter-btn" data-filter="category" data-value="Stock">娱乐</button>
+                        <button class="filter-btn" data-filter="category" data-value="Tuned">进阶</button>
+                        <button class="filter-btn" data-filter="category" data-value="Dash">高性能</button>
+                        <button class="filter-btn" data-filter="category" data-value="Ultra">高阶</button>
+                    </div>
+                </div>
+                <div class="filter-group">
+                    <label>轴类型</label>
+                    <div class="filter-options">
+                        <button class="filter-btn active" data-filter="shaft" data-value="all">全部</button>
+                        <button class="filter-btn" data-filter="shaft" data-value="Single">单头</button>
+                        <button class="filter-btn" data-filter="shaft" data-value="Double">双头</button>
+                    </div>
+                </div>
+                <div class="filter-group">
+                    <label>合规性</label>
+                    <div class="filter-options">
+                        <button class="filter-btn active" data-filter="allowed" data-value="all">全部</button>
+                        <button class="filter-btn" data-filter="allowed" data-value="Y">合规</button>
+                        <button class="filter-btn" data-filter="allowed" data-value="N">禁用</button>
+                    </div>
+                </div>
+            </div>
+            <div class="motor-list" id="motorList"></div>
+        </div>
+
+        <div class="main-content">
+            <div class="toolbar">
+                <button class="toolbar-btn" id="flipAxisBtn">翻转 XY 轴</button>
+                <span style="color: #999; font-size: 12px;">鼠标滚轮缩放，拖拽平移</span>
+            </div>
+            <div class="chart-container">
+                <canvas id="motorChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="tooltip-card" id="tooltipCard"></div>
+
+    <script src="js/motors-data.js"></script>
+    <script src="js/canvas-app.js" defer></script>
+</body>
+</html>

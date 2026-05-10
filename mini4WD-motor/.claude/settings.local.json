@@ -1,0 +1,26 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm --version)",
+      "Bash(nvm --version)",
+      "Bash(where node:*)",
+      "Bash(where npm:*)",
+      "Read(//d/Source/**)",
+      "Bash(/d/Source/nodejs/node.exe --version)",
+      "Bash(/d/Source/nodejs/npm.cmd --version)",
+      "Bash(cmd.exe /c \"node --version\")",
+      "Bash(cmd.exe /c \"npm --version\")",
+      "Bash(cmd.exe /c \"where node\")",
+      "Bash(powershell.exe -Command \"node --version; npm --version; Get-Command node -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source\")",
+      "Bash(powershell.exe -Command \"Get-Command winget -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source; winget --version\")",
+      "Bash(powershell.exe -Command \"winget install OpenJS.NodeJS.LTS --accept-source-agreements --accept-package-agreements\")",
+      "Bash(powershell.exe -Command \"node --version; npm --version; Get-Command node | Select-Object -ExpandProperty Source\")",
+      "Bash(powershell.exe -Command '[System.Environment]::GetEnvironmentVariable\\('\\\\''PATH'\\\\'', '\\\\''Machine'\\\\''\\) -split '\\\\'';'\\\\'' | Where-Object { $_ -like '\\\\''*node*'\\\\'' -or $_ -like '\\\\''*npm*'\\\\'' }')",
+      "Bash(powershell.exe -Command '$env:PATH = [System.Environment]::GetEnvironmentVariable\\('\\\\''PATH'\\\\'', '\\\\''Machine'\\\\''\\) + '\\\\'';'\\\\'' + [System.Environment]::GetEnvironmentVariable\\('\\\\''PATH'\\\\'', '\\\\''User'\\\\''\\); node --version; npm --version')",
+      "Bash(powershell.exe -Command '$env:PATH = [System.Environment]::GetEnvironmentVariable\\('\\\\''PATH'\\\\'', '\\\\''Machine'\\\\''\\) + '\\\\'';'\\\\'' + [System.Environment]::GetEnvironmentVariable\\('\\\\''PATH'\\\\'', '\\\\''User'\\\\''\\); npm config get prefix; npm config get cache')",
+      "Bash(powershell.exe -Command \"Test-Path 'D:\\\\Source\\\\nodejs\\\\node_global'; Test-Path 'D:\\\\Source\\\\nodejs'\")",
+      "Bash(powershell.exe -Command '[System.Environment]::GetEnvironmentVariable\\('\\\\''PATH'\\\\'', '\\\\''User'\\\\''\\) -split '\\\\'';'\\\\'' | ForEach-Object { $_ }')",
+      "Bash(powershell.exe -Command ':*)"
+    ]
+  }
+}

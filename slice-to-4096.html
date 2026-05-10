@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Figma 图片分割器 - 4096px</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #0f0f13;
+      color: #e0e0e0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 32px 16px;
+    }
+    .header { text-align: center; margin-bottom: 32px; }
+    .header h1 { font-size: 24px; font-weight: 700; color: #fff; margin-bottom: 8px; }
+    .header p { font-size: 14px; color: #888; max-width: 480px; }
+    .badge {
+      display: inline-block;
+      background: #1a1a2e;
+      border: 1px solid #4f46e5;
+      color: #818cf8;
+      font-size: 12px;
+      padding: 3px 10px;
+      border-radius: 100px;
+      margin-bottom: 12px;
+    }
+    .drop-zone {
+      width: 100%; max-width: 600px;
+      border: 2px dashed #333; border-radius: 16px;
+      background: #161620; padding: 48px 32px;
+      text-align: center; cursor: pointer;
+      transition: all 0.2s; position: relative;
+    }
+    .drop-zone:hover, .drop-zone.drag-over { border-color: #4f46e5; background: #1a1a2e; }
+    .drop-zone input[type="file"] {
+      position: absolute; inset: 0; opacity: 0;
+      cursor: pointer; width: 100%; height: 100%;
+    }
+    .drop-icon { font-size: 48px; margin-bottom: 12px; }
+    .drop-zone h2 { font-size: 16px; font-weight: 600; color: #ccc; margin-bottom: 6px; }
+    .drop-zone p { font-size: 13px; color: #666; }
+    .settings-bar {
+      display: flex; align-items: center; gap: 16px;
+      margin-top: 20px; padding: 14px 20px;
+      background: #161620; border-radius: 12px;
+      border: 1px solid #222; width: 100%; max-width: 600px; flex-wrap: wrap;
+    }
+    .settings-bar label { font-size: 13px; color: #888; white-space: nowrap; }
+    .settings-bar select, .settings-bar input[type="number"] {
+      background: #0f0f13; border: 1px solid #333;
+      color: #e0e0e0; border-radius: 8px;
+      padding: 6px 10px; font-size: 13px; outline: none;
+    }
+    .settings-bar select:focus, .settings-bar input[type="number"]:focus { border-color: #4f46e5; }
+    .info-panel {
+      display: none; width: 100%; max-width: 600px;
+      margin-top: 20px; background: #161620;
+      border: 1px solid #222; border-radius: 12px; padding: 16px 20px;
+    }
+    .info-panel.visible { display: block; }
+    .info-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: 12px; margin-bottom: 16px;
+    }
+    .info-item { background: #0f0f13; border-radius: 8px; padding: 10px 14px; }
+    .info-item .label { font-size: 11px; color: #666; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px; }
+    .info-item .value { font-size: 14px; font-weight: 600; color: #e0e0e0; }
+    .preview-thumb {
+      width: 100%; max-height: 200px; object-fit: contain;
+      border-radius: 8px; margin-bottom: 16px; background: #0f0f13;
+    }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 10px 20px; border-radius: 10px;
+      font-size: 14px; font-weight: 600;
+      border: none; cursor: pointer; transition: all 0.2s;
+    }
+    .btn-primary { background: #4f46e5; color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: #4338ca; }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-secondary { background: #222; color: #ccc; border: 1px solid #333; }
+    .btn-secondary:hover:not(:disabled) { background: #2a2a2a; }
+    .btn-secondary:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .progress-bar-wrap {
+      width: 100%; background: #0f0f13; border-radius: 100px;
+      height: 6px; margin: 12px 0; overflow: hidden; display: none;
+    }
+    .progress-bar-wrap.visible { display: block; }
+    .progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg, #4f46e5, #818cf8);
+      border-radius: 100px; transition: width 0.15s;
+    }
+    .progress-text { font-size: 12px; color: #666; margin-bottom: 4px; display: none; }
+    .progress-text.visible { display: block; }
+    .grid-preview {
+      display: none; width: 100%; max-width: 600px;
+      margin-top: 20px; background: #161620;
+      border: 1px solid #222; border-radius: 12px; padding: 16px 20px;
+    }
+    .grid-preview.visible { display: block; }
+    .grid-preview h3 { font-size: 14px; font-weight: 600; color: #ccc; margin-bottom: 12px; }
+    .tile-grid { display: grid; gap: 6px; }
+    .tile-item {
+      position: relative; border-radius: 6px; overflow: hidden;
+      background: #0f0f13; cursor: pointer;
+      border: 1px solid transparent; transition: border-color 0.2s;
+    }
+    .tile-item:hover { border-color: #4f46e5; }
+    .tile-item canvas { width: 100%; display: block; }
+    .tile-label {
+      position: absolute; bottom: 0; left: 0; right: 0;
+      background: rgba(0,0,0,0.75); color: #ccc;
+      font-size: 10px; padding: 3px 6px; text-align: center;
+    }
+    .download-all-btn { display: flex; width: 100%; justify-content: center; margin-top: 16px; }
+    .status-msg { font-size: 13px; color: #818cf8; margin-top: 8px; min-height: 20px; }
+    .tag-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .tag { background: #1e1e30; border: 1px solid #333; border-radius: 6px; font-size: 11px; color: #888; padding: 2px 8px; }
+    .tag.ok { border-color: #22c55e; color: #4ade80; }
+    .tag.warn { border-color: #f59e0b; color: #fbbf24; }
+    .log { font-size: 11px; color: #555; margin-top: 4px; font-family: monospace; }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <div class="badge">🎨 Figma Asset Helper</div>
+  <h1>图片 4096px 分割器</h1>
+  <p>导入超大图片，自动按 4096px 边长裁切成若干份，每份都符合 Figma 的导入限制</p>
+</div>
+
+<div class="drop-zone" id="dropZone">
+  <input type="file" id="fileInput" accept="image/jpeg,image/png">
+  <div class="drop-icon">🖼️</div>
+  <h2>拖拽图片到这里，或点击选择</h2>
+  <p>支持 JPG / PNG 格式</p>
+</div>
+
+<div class="settings-bar">
+  <label>切块尺寸：</label>
+  <select id="tileSizeSelect">
+    <option value="4096" selected>4096 px（Figma 最大限制）</option>
+    <option value="2048">2048 px</option>
+    <option value="1024">1024 px</option>
+    <option value="custom">自定义…</option>
+  </select>
+  <input type="number" id="customSize" placeholder="像素值" min="64" max="16384" style="display:none; width:110px;">
+  <label style="margin-left:auto;">输出格式：</label>
+  <select id="formatSelect">
+    <option value="png">PNG</option>
+    <option value="jpeg">JPEG</option>
+  </select>
+</div>
+
+<div class="info-panel" id="infoPanel">
+  <img id="previewThumb" class="preview-thumb" src="" alt="预览">
+  <div class="info-grid">
+    <div class="info-item"><div class="label">原始宽度</div><div class="value" id="infoW">-</div></div>
+    <div class="info-item"><div class="label">原始高度</div><div class="value" id="infoH">-</div></div>
+    <div class="info-item"><div class="label">分割列数</div><div class="value" id="infoCols">-</div></div>
+    <div class="info-item"><div class="label">分割行数</div><div class="value" id="infoRows">-</div></div>
+    <div class="info-item"><div class="label">总切片数</div><div class="value" id="infoTotal">-</div></div>
+    <div class="info-item"><div class="label">文件名</div><div class="value" id="infoName" style="font-size:11px;word-break:break-all;">-</div></div>
+  </div>
+  <div class="tag-row" id="tagRow"></div>
+  <div style="margin-top:16px;">
+    <div class="progress-text" id="progressText"></div>
+    <div class="progress-bar-wrap" id="progressWrap"><div class="progress-bar" id="progressBar" style="width:0%"></div></div>
+    <div class="status-msg" id="statusMsg"></div>
+    <div class="log" id="logMsg"></div>
+  </div>
+  <div class="btn-row" style="margin-top:12px;">
+    <button class="btn btn-primary" id="sliceBtn">✂️ 开始分割</button>
+    <button class="btn btn-secondary" id="resetBtn">🔄 重新选择</button>
+  </div>
+</div>
+
+<div class="grid-preview" id="gridPreview">
+  <h3 id="gridTitle">切片预览</h3>
+  <div class="tile-grid" id="tileGrid"></div>
+  <div class="download-all-btn">
+    <button class="btn btn-primary" id="downloadAllBtn">📦 打包下载全部 ZIP</button>
+  </div>
+</div>
+
+<script>
+  // ---- State ----
+  let imgEl = null;
+  let baseName = '';
+  let tileDataURLs = []; // store dataURL strings to avoid async blob issues
+
+  // ---- DOM refs ----
+  const dropZone       = document.getElementById('dropZone');
+  const fileInput      = document.getElementById('fileInput');
+  const infoPanel      = document.getElementById('infoPanel');
+  const gridPreview    = document.getElementById('gridPreview');
+  const tileSizeSelect = document.getElementById('tileSizeSelect');
+  const customSizeInput= document.getElementById('customSize');
+  const formatSelect   = document.getElementById('formatSelect');
+  const progressWrap   = document.getElementById('progressWrap');
+  const progressBar    = document.getElementById('progressBar');
+  const progressText   = document.getElementById('progressText');
+  const statusMsg      = document.getElementById('statusMsg');
+  const logMsg         = document.getElementById('logMsg');
+  const tileGrid       = document.getElementById('tileGrid');
+
+  // ---- Drag & Drop ----
+  dropZone.addEventListener('dragover',  e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault(); dropZone.classList.remove('drag-over');
+    const f = e.dataTransfer.files[0];
+    if (f) handleFile(f);
+  });
+  fileInput.addEventListener('change', () => { if (fileInput.files[0]) handleFile(fileInput.files[0]); });
+
+  // ---- Settings change ----
+  tileSizeSelect.addEventListener('change', () => {
+    customSizeInput.style.display = tileSizeSelect.value === 'custom' ? 'inline-block' : 'none';
+    if (imgEl) updateInfoPanel();
+  });
+  customSizeInput.addEventListener('input', () => { if (imgEl) updateInfoPanel(); });
+
+  // ---- Buttons ----
+  document.getElementById('sliceBtn').addEventListener('click', doSlice);
+  document.getElementById('resetBtn').addEventListener('click', reset);
+  document.getElementById('downloadAllBtn').addEventListener('click', downloadZip);
+
+  // ---- Helpers ----
+  function getTileSize() {
+    if (tileSizeSelect.value === 'custom') {
+      const v = parseInt(customSizeInput.value);
+      return (v >= 64 && v <= 16384) ? v : 4096;
+    }
+    return parseInt(tileSizeSelect.value);
+  }
+
+  function getMimeAndExt() {
+    const fmt = formatSelect.value; // 'png' or 'jpeg'
+    return { mime: 'image/' + fmt, ext: fmt === 'jpeg' ? 'jpg' : 'png' };
+  }
+
+  // canvas → dataURL (synchronous, reliable)
+  function canvasToDataURL(canvas, mime) {
+    return canvas.toDataURL(mime, 0.93);
+  }
+
+  // dataURL → Uint8Array (decode base64)
+  function dataURLToUint8Array(dataURL) {
+    const base64 = dataURL.split(',')[1];
+    const binary = atob(base64);
+    const len = binary.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  }
+
+  // ---- File handling ----
+  function handleFile(file) {
+    if (!file.type.match(/^image\/(jpeg|png)$/)) {
+      alert('请选择 JPG 或 PNG 图片');
+      return;
+    }
+    baseName = file.name.replace(/\.[^.]+$/, '');
+    const reader = new FileReader();
+    reader.onload = e => {
+      const img = new Image();
+      img.onload = () => {
+        imgEl = img;
+        document.getElementById('previewThumb').src = e.target.result;
+        updateInfoPanel();
+        infoPanel.classList.add('visible');
+        gridPreview.classList.remove('visible');
+        tileDataURLs = [];
+        statusMsg.textContent = '';
+        logMsg.textContent = '';
+        progressWrap.classList.remove('visible');
+        progressText.classList.remove('visible');
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function updateInfoPanel() {
+    const ts = getTileSize();
+    const W = imgEl.naturalWidth, H = imgEl.naturalHeight;
+    const cols = Math.ceil(W / ts), rows = Math.ceil(H / ts);
+    document.getElementById('infoW').textContent    = W + ' px';
+    document.getElementById('infoH').textContent    = H + ' px';
+    document.getElementById('infoCols').textContent = cols;
+    document.getElementById('infoRows').textContent = rows;
+    document.getElementById('infoTotal').textContent= (cols * rows) + ' 张';
+    document.getElementById('infoName').textContent = baseName;
+
+    const tagRow = document.getElementById('tagRow');
+    tagRow.innerHTML = Math.max(W, H) <= ts
+      ? `<span class="tag ok">✅ 图片已在限制内，无需分割</span>`
+      : `<span class="tag warn">⚠️ 超出 Figma 限制</span>
+         <span class="tag">每片 ≤ ${ts}×${ts}px</span>
+         <span class="tag">${cols} 列 × ${rows} 行 = ${cols*rows} 张</span>`;
+  }
+
+  // ---- Slice ----
+  async function doSlice() {
+    if (!imgEl) return;
+
+    const ts = getTileSize();
+    const W = imgEl.naturalWidth, H = imgEl.naturalHeight;
+    const cols = Math.ceil(W / ts), rows = Math.ceil(H / ts);
+    const total = cols * rows;
+    const { mime, ext } = getMimeAndExt();
+
+    tileDataURLs = [];
+    tileGrid.innerHTML = '';
+    tileGrid.style.gridTemplateColumns = `repeat(${Math.min(cols, 8)}, 1fr)`;
+
+    const sliceBtn = document.getElementById('sliceBtn');
+    sliceBtn.disabled = true;
+    document.getElementById('downloadAllBtn').disabled = true;
+
+    progressWrap.classList.add('visible');
+    progressText.classList.add('visible');
+    progressBar.style.width = '0%';
+    statusMsg.textContent = '';
+    logMsg.textContent = '';
+
+    let processed = 0;
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        await new Promise(res => setTimeout(res, 0)); // yield to UI thread
+
+        const sx = c * ts, sy = r * ts;
+        const sw = Math.min(ts, W - sx), sh = Math.min(ts, H - sy);
+
+        // Draw tile
+        const canvas = document.createElement('canvas');
+        canvas.width = sw; canvas.height = sh;
+        canvas.getContext('2d').drawImage(imgEl, sx, sy, sw, sh, 0, 0, sw, sh);
+
+        // Convert to dataURL synchronously — reliable across all browsers
+        const dataURL = canvasToDataURL(canvas, mime);
+        const idx = tileDataURLs.length;
+        tileDataURLs.push({ dataURL, row: r, col: c, sw, sh, ext });
+
+        // Mini preview
+        const previewCanvas = document.createElement('canvas');
+        const scale = Math.min(120 / sw, 120 / sh, 1);
+        previewCanvas.width  = Math.max(1, Math.round(sw * scale));
+        previewCanvas.height = Math.max(1, Math.round(sh * scale));
+        previewCanvas.getContext('2d').drawImage(canvas, 0, 0, previewCanvas.width, previewCanvas.height);
+
+        const tileItem = document.createElement('div');
+        tileItem.className = 'tile-item';
+        tileItem.title = `行${r+1} 列${c+1}  ${sw}×${sh}px — 点击单独下载`;
+        tileItem.addEventListener('click', () => downloadSingle(idx));
+
+        const label = document.createElement('div');
+        label.className = 'tile-label';
+        label.textContent = `R${r+1}C${c+1} ${sw}×${sh}`;
+
+        tileItem.appendChild(previewCanvas);
+        tileItem.appendChild(label);
+        tileGrid.appendChild(tileItem);
+
+        processed++;
+        progressBar.style.width = Math.round(processed / total * 100) + '%';
+        progressText.textContent = `生成中… ${processed} / ${total}`;
+      }
+    }
+
+    progressBar.style.width = '100%';
+    progressText.textContent = `✅ 全部 ${total} 张切片已就绪`;
+    statusMsg.textContent = `共 ${rows} 行 × ${cols} 列 = ${total} 张，格式：${ext.toUpperCase()}`;
+
+    sliceBtn.disabled = false;
+    document.getElementById('downloadAllBtn').disabled = false;
+    document.getElementById('gridTitle').textContent = `切片预览（共 ${total} 张，点击单张可下载）`;
+    gridPreview.classList.add('visible');
+  }
+
+  // ---- Download single ----
+  function downloadSingle(idx) {
+    const { dataURL, row, col, ext } = tileDataURLs[idx];
+    const a = document.createElement('a');
+    a.href = dataURL;
+    a.download = `${baseName}_R${row+1}C${col+1}.${ext}`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }
+
+  // ---- Download ZIP (pure JS, no external lib) ----
+  async function downloadZip() {
+    if (!tileDataURLs.length) { alert('请先点击「开始分割」生成切片'); return; }
+
+    const btn = document.getElementById('downloadAllBtn');
+    btn.disabled = true;
+    btn.textContent = '⏳ 打包中…';
+    logMsg.textContent = '';
+
+    try {
+      const zip = new MiniZip();
+
+      for (let i = 0; i < tileDataURLs.length; i++) {
+        const { dataURL, row, col, ext } = tileDataURLs[i];
+        const filename = `${baseName}_R${row+1}C${col+1}.${ext}`;
+        const bytes = dataURLToUint8Array(dataURL);
+        zip.addFile(filename, bytes);
+        logMsg.textContent = `打包进度：${i+1} / ${tileDataURLs.length}`;
+        if (i % 5 === 0) await new Promise(res => setTimeout(res, 0));
+      }
+
+      const zipBytes = zip.build();
+      const blob = new Blob([zipBytes], { type: 'application/zip' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = baseName + '_tiles.zip';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      logMsg.textContent = `✅ ZIP 已下载（${tileDataURLs.length} 张）`;
+    } catch(e) {
+      logMsg.textContent = '❌ 打包出错：' + e.message;
+      console.error(e);
+    }
+
+    btn.disabled = false;
+    btn.textContent = '📦 打包下载全部 ZIP';
+  }
+
+  // ---- Reset ----
+  function reset() {
+    imgEl = null; baseName = ''; tileDataURLs = [];
+    fileInput.value = '';
+    infoPanel.classList.remove('visible');
+    gridPreview.classList.remove('visible');
+    tileGrid.innerHTML = '';
+    progressWrap.classList.remove('visible');
+    progressText.classList.remove('visible');
+    statusMsg.textContent = '';
+    logMsg.textContent = '';
+  }
+
+  // ============================================================
+  // MiniZip — 纯 JS 实现的 ZIP 打包（无需外部依赖）
+  // 使用 STORE 方式（不压缩），最大限度兼容
+  // ============================================================
+  class MiniZip {
+    constructor() { this.entries = []; }
+
+    addFile(name, data /* Uint8Array */) {
+      const nameBytes = new TextEncoder().encode(name);
+      const crc = crc32(data);
+      this.entries.push({ name, nameBytes, data, crc });
+    }
+
+    build() {
+      const parts = [];
+      const centralDir = [];
+      let offset = 0;
+
+      for (const entry of this.entries) {
+        const { nameBytes, data, crc } = entry;
+        const localHeader = makeLocalHeader(nameBytes, data.length, crc);
+        parts.push(localHeader, data);
+
+        centralDir.push({ nameBytes, data, crc, offset, size: data.length });
+        offset += localHeader.length + data.length;
+      }
+
+      const cdParts = [];
+      let cdSize = 0;
+      for (const e of centralDir) {
+        const cd = makeCentralDir(e.nameBytes, e.size, e.crc, e.offset);
+        cdParts.push(cd);
+        cdSize += cd.length;
+      }
+
+      const eocd = makeEOCD(this.entries.length, cdSize, offset);
+      const all = [...parts, ...cdParts, eocd];
+      const total = all.reduce((s, a) => s + a.length, 0);
+      const out = new Uint8Array(total);
+      let pos = 0;
+      for (const a of all) { out.set(a, pos); pos += a.length; }
+      return out;
+    }
+  }
+
+  function makeLocalHeader(nameBytes, size, crc) {
+    const buf = new ArrayBuffer(30 + nameBytes.length);
+    const v = new DataView(buf);
+    v.setUint32(0,  0x04034b50, true); // signature
+    v.setUint16(4,  20,         true); // version
+    v.setUint16(6,  0,          true); // flags
+    v.setUint16(8,  0,          true); // method: STORE
+    v.setUint16(10, 0,          true); // mod time
+    v.setUint16(12, 0,          true); // mod date
+    v.setUint32(14, crc,        true); // crc32
+    v.setUint32(18, size,       true); // compressed size
+    v.setUint32(22, size,       true); // uncompressed size
+    v.setUint16(26, nameBytes.length, true);
+    v.setUint16(28, 0,          true); // extra field length
+    new Uint8Array(buf).set(nameBytes, 30);
+    return new Uint8Array(buf);
+  }
+
+  function makeCentralDir(nameBytes, size, crc, offset) {
+    const buf = new ArrayBuffer(46 + nameBytes.length);
+    const v = new DataView(buf);
+    v.setUint32(0,  0x02014b50, true);
+    v.setUint16(4,  20,         true);
+    v.setUint16(6,  20,         true);
+    v.setUint16(8,  0,          true);
+    v.setUint16(10, 0,          true);
+    v.setUint16(12, 0,          true);
+    v.setUint16(14, 0,          true);
+    v.setUint32(16, crc,        true);
+    v.setUint32(20, size,       true);
+    v.setUint32(24, size,       true);
+    v.setUint16(28, nameBytes.length, true);
+    v.setUint16(30, 0,          true);
+    v.setUint16(32, 0,          true);
+    v.setUint16(34, 0,          true);
+    v.setUint16(36, 0,          true);
+    v.setUint32(38, 0,          true);
+    v.setUint32(42, offset,     true);
+    new Uint8Array(buf).set(nameBytes, 46);
+    return new Uint8Array(buf);
+  }
+
+  function makeEOCD(count, cdSize, cdOffset) {
+    const buf = new ArrayBuffer(22);
+    const v = new DataView(buf);
+    v.setUint32(0,  0x06054b50, true);
+    v.setUint16(4,  0,          true);
+    v.setUint16(6,  0,          true);
+    v.setUint16(8,  count,      true);
+    v.setUint16(10, count,      true);
+    v.setUint32(12, cdSize,     true);
+    v.setUint32(16, cdOffset,   true);
+    v.setUint16(20, 0,          true);
+    return new Uint8Array(buf);
+  }
+
+  // CRC-32
+  const CRC_TABLE = (() => {
+    const t = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let c = i;
+      for (let j = 0; j < 8; j++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+      t[i] = c;
+    }
+    return t;
+  })();
+
+  function crc32(data) {
+    let crc = 0xffffffff;
+    for (let i = 0; i < data.length; i++) crc = CRC_TABLE[(crc ^ data[i]) & 0xff] ^ (crc >>> 8);
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+</script>
+</body>
+</html>
